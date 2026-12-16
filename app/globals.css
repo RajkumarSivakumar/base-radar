@@ -1,0 +1,447 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Trusted Data Sources' AI-hub border sweep (PR9.5.1 §2) — registering this
+   as an `<angle>` custom property lets the browser interpolate it smoothly
+   across the keyframe below, the same way any other animatable property
+   would; without `@property`, animating a bare custom property snaps
+   instantly instead of easing. */
+@property --tds-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* PR-085.03 — Executive Project Card's hover-only rainbow border ring
+   (`LiveProjectCard.tsx`, `detailed` only). Same masked-conic-gradient
+   technique as `AIHubRing` above, its own angle property so the two never
+   fight over one shared value; only ever animates while a card is actually
+   hovered (see the `hover:[animation:...]` utility at the call site), so
+   the other ~19 unhovered cards in the grid never pay for a running
+   animation. */
+@property --card-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-ring: var(--ring);
+  --color-border: var(--border);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@theme {
+  /* PR-085.xx — a real, named breakpoint at this page's own actual content-
+     width plateau (`DashboardLayout`'s outer `max-w-[1600px]`): past this
+     viewport width the main content column has genuinely stopped growing,
+     confirmed live (1206px at both 1600px and 1920px viewport). A named
+     `--breakpoint-*` token gets Tailwind's guaranteed ascending cascade
+     order against `sm:`/`lg:`/etc — an arbitrary `min-[1600px]:` variant
+     does not (confirmed live: it can compile *before* `sm:` in the
+     generated stylesheet, silently losing the cascade at wider viewports
+     than `sm:`'s own). Only Featured Pools uses `3xl:` today; safe for any
+     future consumer that needs this exact same real width.
+   */
+  --breakpoint-3xl: 1600px;
+
+  /* Midnight Sapphire — dark theme surfaces. */
+  --color-radar-bg: #071321;
+  --color-radar-bg-secondary: #0f1b2e;
+  --color-radar-surface: #0f1b2e;
+  --color-radar-card: #131f3c;
+  --color-radar-elevated: #182847;
+  --color-radar-border: rgba(255, 255, 255, 0.08);
+  --color-radar-border-hover: rgba(61, 118, 255, 0.35);
+
+  /* Theme-responsive semantic accents — the values registered here are the
+     *light*-mode defaults (this block feeds `:root`); the `.dark` rule below
+     * overrides the same custom properties for dark mode. Every consumer
+     * (`bg-radar-primary`, `var(--color-radar-accent)`, etc.) automatically
+     * repaints per theme with zero component changes, the same cascade
+     * pattern this file already uses for `--background`/`--foreground`. */
+  --color-radar-primary: #1565ff;
+  /* Same value as `--color-radar-primary`, as bare comma-separated RGB
+     channels — the `rgba(var(--color-radar-primary-rgb), <alpha>)` idiom
+     used by GlassCard/WidgetCard/ProjectCard/SearchBar/KPIRow's glow-shadow
+     utilities, which each need a different alpha (0.1–0.25) that a plain
+     `var()` inside a single non-rgba color can't parameterize. One token
+     to retune instead of the six hand-copied rgba literals this replaced. */
+  --color-radar-primary-rgb: 21, 101, 255;
+  --color-radar-accent: #06b8d4;
+  --color-radar-purple: #7c3aed;
+  --color-radar-success: #18c78b;
+  --color-radar-warning: #f6c453;
+  --color-radar-danger: #ff5c72;
+  --color-radar-orange: #ff8a3d;
+
+  --color-radar-white: #ffffff;
+  --color-radar-secondary-text: #b4c2d9;
+  --color-radar-muted: #7f8da7;
+
+  /* Light theme — bright, premium, Apple/Notion/Arc/Linear inspired. */
+  --color-radar-light-bg: #f4f8fc;
+  --color-radar-light-card: #f8fbff;
+  --color-radar-light-surface: #ffffff;
+  --color-radar-light-elevated: #ffffff;
+  --color-radar-light-border: #dce5f3;
+  --color-radar-light-hover: #eef5ff;
+  --color-radar-light-text: #10223a;
+  --color-radar-light-secondary-text: #53657d;
+  /* Darkened from #8090a7 (~3.0:1 on light-bg/-card, failing WCAG AA's 4.5:1
+     for normal text) to restore AA compliance at the small sizes this token
+     is actually used at (10.5px labels, metrics, timestamps) — 5.15:1 /
+     5.29:1 against light-bg/light-card respectively, while staying visibly
+     lighter than `-light-secondary-text` (5.58:1/5.74:1) so the muted/
+     secondary-text/text hierarchy is unchanged, just shifted a few points
+     darker. */
+  --color-radar-light-muted: #5a6a83;
+}
+
+:root {
+  /* Mirrors `--color-radar-light-bg`/`-text`/`-border` — kept as its own
+     token (rather than referencing the radar-* vars) because this is what
+     `<body>` itself paints with (`@layer base` below), so it must resolve
+     even before the radar-* custom properties are registered. Any gap not
+     covered by an explicit `bg-radar-*` container (overscroll, min-height
+     shortfalls) shows this color, so it has to match the palette exactly. */
+  --background: #f4f8fc;
+  --foreground: #10223a;
+  --border: #dce5f3;
+  --ring: oklch(0.708 0 0);
+  --radius: 0.625rem;
+}
+
+.dark {
+  /* Mirrors `--color-radar-bg`/`-white`/`-border` for the same reason. */
+  --background: #071321;
+  --foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.08);
+  --ring: oklch(0.556 0 0);
+
+  /* Dark-mode values for the theme-responsive accents declared above. */
+  --color-radar-primary: #3d76ff;
+  --color-radar-primary-rgb: 61, 118, 255;
+  --color-radar-accent: #22d0ee;
+  --color-radar-purple: #8b5cf6;
+  --color-radar-success: #18c78b;
+  --color-radar-warning: #f6c453;
+  --color-radar-danger: #ff5c72;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* Theme switching (PR9.3.4 §1, retuned PR9.4 §8.1) — a plain, single-
+   duration crossfade on design-token-bearing properties only, no stagger
+   and no JS orchestration. Switching `.dark`/`:root`'s CSS custom properties
+   is the entire theme change; every consumer inherits automatically, so
+   this rule just needs to let the resulting color values ease in instead
+   of snapping. Scoped to a concrete tag list rather than `*` — still broad
+   enough to cover every real theme-bearing surface, but not a universal
+   selector. `transform` and layout are never touched, so marquees/counters/
+   tile flips/ambient particles keep animating through a theme switch with
+   nothing to pause.
+
+   `background-image` was missing from the original property list — every
+   icon badge and gradient CTA on the page uses `bg-gradient-to-br` with
+   theme-responsive `--color-radar-primary`/`-accent` stops, and the Hero
+   headline's gradient text-clip is a `background-image` too. Without it
+   listed here, every one of those gradients snapped instantly on toggle
+   while their neighboring solid-color borders/backgrounds eased — the
+   "flashing"/"text flashing" the still-abrupt-feeling transition was
+   actually caused by. Duration nudged 200ms → 240ms with a standard
+   ease-in-out curve (matching the easing most design systems use for this
+   exact kind of ambient repaint) for a slightly less snappy, more settled
+   feel, still well under the 300ms ceiling from previous rounds.
+
+   Theme-toggle smoothness fix — confirmed live (frame-by-frame screen
+   recording) that this rule, even fully correct, still produces a visibly
+   muddy gray wash partway through the crossfade: dozens of elements
+   independently interpolate raw RGB color values at once, and adjacent
+   cards' borders/fills passing through similar intermediate grays at the
+   same moment makes their boundaries briefly merge into one flat blob.
+   That's an artifact inherent to animating raw colors across many elements
+   simultaneously, not a timing bug — no duration/easing value fixes it,
+   which is exactly why two prior tuning passes on this same rule didn't
+   (see above). `components/ui/ThemeToggle.tsx` now drives the toggle via
+   `document.startViewTransition()` where supported — a real pixel-snapshot
+   crossfade with no per-element color interpolation, so the muddy midpoint
+   never occurs. This rule stays as its fallback for browsers without View
+   Transitions support (gated below, not removed) and for the initial
+   system-theme-detection paint, which isn't routed through the toggle. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports not (view-transition-name: none) {
+    body,
+    div,
+    section,
+    header,
+    footer,
+    nav,
+    aside,
+    main,
+    button,
+    a,
+    span,
+    input,
+    textarea,
+    svg,
+    path {
+      transition-property: background-color, background-image, border-color, color, box-shadow, fill, stroke;
+      transition-duration: 240ms;
+      transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    }
+  }
+}
+
+/* Theme-toggle smoothness fix, continued — tunes the browser's native
+   view-transition crossfade (see `ThemeToggle.tsx`'s `setThemeSmoothly`) to
+   this app's existing 240ms/cubic-bezier(0.4,0,0.2,1) motion token instead
+   of the View Transitions API's own default (0.25s ease), so a toggle feels
+   identical in timing to every other themed repaint on the page — only the
+   underlying mechanism changed, not the app's motion language. `root`
+   targets the whole-page snapshot pair the API creates by default, since no
+   individual element is tagged with its own `view-transition-name`. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Dashboard's critical-widget block (PR9.5 §4) — once every critical
+   widget's data has resolved together (a single `Promise.all` behind one
+   `<Suspense>`, not per-widget streaming), the whole block fades/slides in
+   as one coordinated reveal instead of widgets popping in individually.
+   `transform`/`opacity` only. */
+@keyframes br-dashboard-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* BrandSpinner (components/ui/BrandSpinner.tsx) — the two keyframes behind
+   its "breathe" pulse and rotating glow ring. Kept here alongside the rest
+   of the token/animation layer rather than inline, matching how every other
+   shared visual primitive in this app sources its styling from globals.css. */
+@keyframes br-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.88;
+  }
+  50% {
+    transform: scale(1.07);
+    opacity: 1;
+  }
+}
+
+@keyframes br-spin-glow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* PR-085.03 — `--card-angle`'s rotation, driving `LiveProjectCard`'s
+   hover-only rainbow ring (see the `@property --card-angle` registration
+   above for why this animates smoothly instead of snapping). */
+@keyframes br-card-rainbow-spin {
+  from {
+    --card-angle: 0deg;
+  }
+  to {
+    --card-angle: 360deg;
+  }
+}
+
+/* BrandLoader (components/shared/BrandLoader.tsx) — the in-app page loader's
+   one-shot logo reveal, distinct from BrandSpinner's continuous ambient
+   breathing above (which stays reserved for the true app-boot splash).
+   `br-loader-reveal` wipes the real, full-color logo open via `clip-path`
+   (never redrawing or approximating it); `br-loader-outline` fades a desaturated
+   "ghost" pass of that same asset in and back out underneath the wipe. Both
+   run exactly once (`animation-iteration-count: 1`, set at each call site)
+   and hold their final frame via `forwards` — no looping, per this app's
+   "avoid infinite pulse" motion rule. `clip-path`/`opacity` only. */
+@keyframes br-loader-reveal {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+  62.5% {
+    clip-path: inset(0 0% 0 0);
+  }
+  100% {
+    clip-path: inset(0 0% 0 0);
+  }
+}
+
+@keyframes br-loader-outline {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  55% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0;
+  }
+}
+
+@keyframes br-loader-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* PR-089 — `MetricItem`'s live-update crossfade: a live-polled value (Price,
+   Market Cap, TVL, 7D/24H change — see `useLivePrice`/`useLiveTvl`) swapping
+   in over its previous render dips briefly before settling back to full
+   opacity, instead of instantly replacing the old digits. Opacity only, so
+   it never affects layout/reflow. */
+@keyframes br-metric-fade {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The splash screen's bottom loading bar — an indeterminate gradient chunk
+   sliding across its track, looping. `transform`-only. */
+@keyframes br-loading-bar {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+/* Landing page's "Featured Base Ecosystem" marquee (`FeaturedEcosystem.tsx`)
+   — the track renders its item list twice back-to-back, then loops this
+   exactly one half-width so the seam is invisible. `transform`-only. */
+@keyframes br-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Landing page's "Live Intelligence Ticker" (`KeyMetrics.tsx`, PR9.3) — same
+   duplicated-content-loop technique as `br-marquee`, just slower and used
+   for a single-row stat strip instead of project tiles. Kept as its own
+   keyframe (rather than reusing `br-marquee`) so the two speeds can be
+   tuned independently. */
+@keyframes br-ticker {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* NOTE ON DIRECTION (visual refinement pass) — confirmed, carefully, by
+   tracking one named pill's actual pixel position across real screenshots
+   (`getAnimations()`/computed-style polling reads as frozen while the tab
+   is backgrounded in this environment and produced false readings earlier
+   — screenshots force a real paint and are the only reliable check here):
+   `br-ticker`'s own default direction (`translateX(0)` → `translateX(-50%)`)
+   runs RIGHT-TO-LEFT — new items enter on the right, exit on the left.
+   `KeyMetrics.tsx`'s ticker uses that default and that's fine there (never
+   flagged). `TrustedDataSources.tsx`'s "Sources" row needs the opposite
+   (asked for explicitly, twice), so it uses `br-ticker-ltr` below —
+   `br-ticker`'s exact keyframe with `from`/`to` swapped. */
+@keyframes br-ticker-ltr {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* Trusted Data Sources' "Base Radar AI" hub and Intelligence Engine's "AI
+   Analysis" hub (PR9.5.1 §2; visual refinement pass) — a rounded-rect
+   gradient border that continuously rotates, read as "running lights"
+   always circling the hub card, not just during the convergence particles'
+   own 4s cycle. Previously faded in/out to only appear mid-cycle; kept
+   always visible per visual review ("running lights around AI Analysis"),
+   angle-only now — `HubRing`'s own opacity stays constant. */
+@keyframes tds-ai-sweep {
+  from {
+    --tds-angle: 0deg;
+  }
+  to {
+    --tds-angle: 360deg;
+  }
+}
+
+/* Hub circuit backdrop's via-dots (`HubCircuitBackground` in
+   PipelineFlow.tsx) — a gentle opacity pulse, staggered per dot so they
+   don't all breathe in sync. Deliberately not a traveling particle: this
+   is the "mild animation" for an otherwise-static backdrop, not another
+   moving element competing with the convergence particles above it. */
+@keyframes br-circuit-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Roadmap section's ambient backdrop (`Roadmap.tsx`, PR9.3) — a handful of
+   soft dots drifting very slowly, `transform`+`opacity` only. Kept far
+   below the timeline cards in z-order and at low opacity so it reads as
+   texture, never competes with the quarter cards' content. */
+@keyframes br-drift {
+  0%,
+  100% {
+    transform: translate(0, 0);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translate(14px, -10px);
+    opacity: 0.9;
+  }
+}
